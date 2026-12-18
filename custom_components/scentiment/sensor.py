@@ -48,7 +48,7 @@ class ScentimentOilSensor(SensorEntity):
 
     @property
     def available(self) -> bool:
-        return self._coordinator.available and self._coordinator.oil_level is not None
+        return self._coordinator.available
 
     @property
     def native_value(self) -> int | None:

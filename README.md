@@ -13,7 +13,7 @@ Local Bluetooth Low Energy (BLE) custom integration for Scentiment smart diffuse
 
 - Scentiment Diffuser Pro 2 (Firmware `2.34`)
 
-*Other Scentiment BLE diffusers using the same GATT protocol (`0xFEF4` / `0xFEF3` / `0xDEAD`) may also work—feel free to open an issue to report compatibility.*
+*Other Scentiment BLE diffusers using the same GATT protocol (`0xFEF4` / `0xFEF3` / `0xDEAD`) may also work*
 
 ## Requirements
 

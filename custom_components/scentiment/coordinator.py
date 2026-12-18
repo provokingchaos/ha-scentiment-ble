@@ -118,7 +118,10 @@ class ScentimentCoordinator:
 
                 await self._read_device_info(client)
                 await client.start_notify(UUID_NOTIFY, self._on_ble_notify)
-                _LOGGER.debug("Subscribed to notifications on %s; sending wake delimiter", UUID_NOTIFY)
+                _LOGGER.debug(
+                    "Subscribed to notifications on %s; sending wake delimiter",
+                    UUID_NOTIFY,
+                )
                 await client.write_gatt_char(UUID_WRITE, b"-|", response=True)
 
                 self.available = True
@@ -166,15 +169,26 @@ class ScentimentCoordinator:
             data.hex(),
         )
 
-        if text.startswith("data="):
-            nums = [int(x) for x in re.findall(r"\b\d+\b", text)]
+        if text.startswith("{") or text.startswith("data="):
+            nums: list[int] = []
+            if text.startswith("{"):
+                try:
+                    payload = json.loads(text)
+                    data_arr = payload.get("data")
+                    if isinstance(data_arr, list):
+                        nums = [int(x) for x in data_arr]
+                except (ValueError, TypeError):
+                    pass
+            else:
+                nums = [int(x) for x in re.findall(r"\b\d+\b", text)]
+
             if len(nums) >= 10 and nums[0] == 85 and nums[1] == 170:
                 self.is_on = nums[4] == 1
                 self.oil_level = nums[7]
                 if nums[9] in LEVEL_TO_PRESET:
                     self.level = nums[9]
                 _LOGGER.debug(
-                    "Parsed data= frame: is_on=%s, oil_level=%s%%, level=%s",
+                    "Parsed data frame: is_on=%s, oil_level=%s%%, level=%s",
                     self.is_on,
                     self.oil_level,
                     self.level,
@@ -225,7 +239,7 @@ class ScentimentCoordinator:
                     UUID_WRITE, power_cmd.encode("utf-8"), response=True
                 )
                 self.is_on = enable
-                await asyncio.sleep(0.3)
+                await asyncio.sleep(0.5)
 
             if enable and level is not None:
                 level_cmd = (
@@ -241,5 +255,6 @@ class ScentimentCoordinator:
                     UUID_WRITE, level_cmd.encode("utf-8"), response=True
                 )
                 self.level = level
+                await asyncio.sleep(0.5)
 
             self._async_notify_listeners()

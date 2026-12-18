@@ -6,6 +6,7 @@
       "local_name": "Scentiment-*"
     }
   ],
+  "categories": ["climate"],
   "codeowners": ["@provokingchaos"],
   "config_flow": true,
   "connectivity": ["bluetooth"],

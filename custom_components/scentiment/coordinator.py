@@ -8,9 +8,9 @@ import json
 import logging
 import re
 
+from bleak.exc import BleakError
 from bleak_retry_connector import (
     BleakClientWithServiceCache,
-    BleakError,
     establish_connection,
 )
 
@@ -118,6 +118,7 @@ class ScentimentCoordinator:
 
                 await self._read_device_info(client)
                 await client.start_notify(UUID_NOTIFY, self._on_ble_notify)
+                _LOGGER.debug("Subscribed to notifications on %s; sending wake delimiter", UUID_NOTIFY)
                 await client.write_gatt_char(UUID_WRITE, b"-|", response=True)
 
                 self.available = True
@@ -158,6 +159,12 @@ class ScentimentCoordinator:
     def _on_ble_notify(self, _sender: object, data: bytearray) -> None:
         """Parse incoming notifications on 0xFEF3."""
         text = data.decode("utf-8", errors="ignore").strip()
+        _LOGGER.debug(
+            "BLE notify from %s: %r (raw hex: %s)",
+            self.address,
+            text,
+            data.hex(),
+        )
 
         if text.startswith("data="):
             nums = [int(x) for x in re.findall(r"\b\d+\b", text)]
@@ -166,6 +173,12 @@ class ScentimentCoordinator:
                 self.oil_level = nums[7]
                 if nums[9] in LEVEL_TO_PRESET:
                     self.level = nums[9]
+                _LOGGER.debug(
+                    "Parsed data= frame: is_on=%s, oil_level=%s%%, level=%s",
+                    self.is_on,
+                    self.oil_level,
+                    self.level,
+                )
                 self._async_notify_listeners()
             return
 
@@ -206,6 +219,7 @@ class ScentimentCoordinator:
                     )
                     + "-|"
                 )
+                _LOGGER.debug("Sending command to %s: %s", self.address, power_cmd)
                 await self._client.write_gatt_char(UUID_WRITE, b"-|", response=True)
                 await self._client.write_gatt_char(
                     UUID_WRITE, power_cmd.encode("utf-8"), response=True
@@ -221,6 +235,7 @@ class ScentimentCoordinator:
                     )
                     + "-|"
                 )
+                _LOGGER.debug("Sending command to %s: %s", self.address, level_cmd)
                 await self._client.write_gatt_char(UUID_WRITE, b"-|", response=True)
                 await self._client.write_gatt_char(
                     UUID_WRITE, level_cmd.encode("utf-8"), response=True

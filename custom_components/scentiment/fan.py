@@ -8,10 +8,16 @@ from homeassistant.components.fan import FanEntity, FanEntityFeature
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.device_registry import CONNECTION_BLUETOOTH, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
+from homeassistant.util.percentage import (
+    ordered_list_item_to_percentage,
+    percentage_to_ordered_list_item,
+)
 
 from . import ScentimentConfigEntry
-from .const import DOMAIN, LEVEL_TO_PRESET, PRESET_MODES, PRESET_TO_LEVEL
+from .const import DOMAIN
 from .coordinator import ScentimentCoordinator
+
+ORDERED_SPEEDS = [1, 2, 3]
 
 
 async def async_setup_entry(
@@ -28,11 +34,11 @@ class ScentimentFan(FanEntity):
 
     _attr_has_entity_name = True
     _attr_name = None
-    _attr_preset_modes = PRESET_MODES
+    _attr_speed_count = len(ORDERED_SPEEDS)
     _attr_supported_features = (
         FanEntityFeature.TURN_ON
         | FanEntityFeature.TURN_OFF
-        | FanEntityFeature.PRESET_MODE
+        | FanEntityFeature.SET_SPEED
     )
 
     def __init__(self, coordinator: ScentimentCoordinator) -> None:
@@ -59,10 +65,10 @@ class ScentimentFan(FanEntity):
         return self._coordinator.is_on
 
     @property
-    def preset_mode(self) -> str | None:
+    def percentage(self) -> int | None:
         if not self._coordinator.is_on:
-            return None
-        return LEVEL_TO_PRESET.get(self._coordinator.level)
+            return 0
+        return ordered_list_item_to_percentage(ORDERED_SPEEDS, self._coordinator.level)
 
     async def async_added_to_hass(self) -> None:
         self.async_on_remove(
@@ -79,16 +85,21 @@ class ScentimentFan(FanEntity):
         preset_mode: str | None = None,
         **kwargs: Any,
     ) -> None:
-        level = (
-            PRESET_TO_LEVEL.get(preset_mode, self._coordinator.level)
-            if preset_mode
-            else self._coordinator.level
-        )
+        if percentage is not None:
+            if percentage == 0:
+                await self.async_turn_off()
+                return
+            level = percentage_to_ordered_list_item(ORDERED_SPEEDS, percentage)
+        else:
+            level = self._coordinator.level
         await self._coordinator.async_set_state(enable=True, level=level)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
         await self._coordinator.async_set_state(enable=False)
 
-    async def async_set_preset_mode(self, preset_mode: str) -> None:
-        level = PRESET_TO_LEVEL[preset_mode]
+    async def async_set_percentage(self, percentage: int) -> None:
+        if percentage == 0:
+            await self.async_turn_off()
+            return
+        level = percentage_to_ordered_list_item(ORDERED_SPEEDS, percentage)
         await self._coordinator.async_set_state(enable=True, level=level)

@@ -1,61 +1,81 @@
 # Scentiment Diffuser (BLE) for Home Assistant
 
-Local Bluetooth Low Energy (BLE) custom integration for Scentiment smart diffusers. Control power, switch between Low/Medium/High intensity presets, and monitor oil level directly over Bluetooth—with zero cloud dependency.
+[![hacs_badge](https://img.shields.io/badge/HACS-Custom-41BDF5.svg)](https://github.com/hacs/integration)
+[![release](https://img.shields.io/github/v/release/provokingchaos/ha-scentiment-ble)](https://github.com/provokingchaos/ha-scentiment-ble/releases)
+
+A local Bluetooth Low Energy (BLE) Home Assistant integration for **Scentiment Diffuser** devices. Uses Home Assistant's native Bluetooth stack (works with built-in/USB adapters and ESPHome Bluetooth Proxies) with zero cloud dependency.
 
 ## Features
 
-- **100% Local Push:** Communicates directly with the diffuser over BLE using Home Assistant's native Bluetooth stack (works with local Bluetooth adapters and ESPHome Bluetooth Proxies).
-- **Automatic Discovery:** Automatically discovers nearby Scentiment diffusers advertising as `Scentiment-*`.
-- **Fan Entity:** Turn the diffuser on/off and select **Low**, **Medium**, or **High** intensity presets.
-- **Oil Level Sensor:** Reads the diffuser's reported oil percentage locally from BLE telemetry.
+- **100% Local Push:** Maintains a single persistent BLE GATT connection using `bleak-retry-connector` and listens passively for `0xFEF3` notifications (no active polling).
+- **Automatic Discovery:** Discovers `Scentiment-*` devices automatically via Bluetooth, with manual MAC address setup as a fallback.
+- **Fan Entity (HomeKit Bridge Ready):** Exposes power (`ON`/`OFF`) and a 3-step speed slider (`33%` / `67%` / `100%`) using `FanEntityFeature.SET_SPEED` so HomeKit Bridge renders **one** fan tile with a speed slider instead of extra preset switches.
+- **Oil Level Sensor:** Tracks remaining oil percentage (`%`) locally from JSON `{"data":[...]}` telemetry frames.
 
-## Tested Models
+## Compatibility
 
-- Scentiment Diffuser Pro 2 (Firmware `2.34`)
+- **Tested Device:** Scentiment Diffuser Pro 2 (Firmware `2.34`)
+- **Home Assistant:** `2024.8.0` or newer
+- **Bluetooth Stack:** Built-in/USB Bluetooth adapter or ESPHome Bluetooth Proxy
 
-*Other Scentiment BLE diffusers using the same GATT protocol (`0xFEF4` / `0xFEF3` / `0xDEAD`) may also work*
-
-## Requirements
-
-- Home Assistant `2024.8.0` or newer
-- A working Bluetooth adapter on your Home Assistant host **or** an [ESPHome Bluetooth Proxy](https://esphome.io/projects/?type=bluetooth) within range of the diffuser
-- **Important:** Close the Scentiment mobile app while Home Assistant is connected. The diffuser only accepts one active BLE connection at a time.
+> **Important:** The diffuser only supports **one active BLE connection at a time**. Close the Scentiment mobile app while Home Assistant is connected; otherwise Home Assistant may disconnect and show the device as `unavailable` until the app closes and HA reconnects.
 
 ## Installation
 
-### Home Assistant Marketplace (Home Assistant 2026.11+)
-
-1. Open **Settings > Marketplace** in Home Assistant.
-2. Open the menu (top-right) and select **Custom repositories** (or add via repository link).
-3. Enter `https://github.com/provokingchaos/ha-scentiment-ble` with category **Integration**.
-4. Install **Scentiment Diffuser (BLE)**.
-
-### HACS (Home Assistant 2024.8 – 2026.10)
+### HACS (Recommended)
 
 1. Open **HACS** in Home Assistant.
-2. Click the menu (top-right) and select **Custom repositories**.
-3. Add `https://github.com/provokingchaos/ha-scentiment-ble` as an **Integration**.
-4. Download **Scentiment Diffuser (BLE)** and restart Home Assistant.
+2. Click the three-dot menu (**⋮**) in the top right → **Custom repositories**.
+3. Add `https://github.com/provokingchaos/ha-scentiment-ble` with category **Integration**.
+4. Search for **Scentiment Diffuser** and click **Download**.
+5. **Restart Home Assistant**.
 
 ### Manual Installation
 
-1. Download the latest release from GitHub.
+1. Download the latest release from [GitHub Releases](https://github.com/provokingchaos/ha-scentiment-ble/releases).
 2. Copy `custom_components/scentiment` into your Home Assistant `config/custom_components/` directory.
-3. Restart Home Assistant.
+3. **Restart Home Assistant**.
 
-## Configuration
+## Setup
 
-1. If your diffuser is within Bluetooth range, Home Assistant will automatically discover it under **Settings > Devices & services**. Click **Configure** to add it.
-2. To add it manually, go to **Settings > Devices & services > Add Integration**, search for **Scentiment Diffuser**, and select your device (or enter its Bluetooth MAC address).
+1. Go to **Settings > Devices & services**.
+2. If your diffuser is in range, it should appear automatically under **Discovered** — click **Configure**.
+3. Otherwise, click **+ Add Integration**, search for **Scentiment Diffuser**, and select it from the list or enter its Bluetooth MAC address.
 
 ## Entities
 
 | Entity | Platform | Description |
 | :--- | :--- | :--- |
-| **Diffuser** | `fan` | Power control (`ON`/`OFF`) and intensity preset mode (`Low`, `Medium`, `High`). |
-| **Oil Level** | `sensor` | Current fragrance oil level (`%`) reported locally via BLE telemetry. |
+| `fan.<name>` | Fan | Power (`ON`/`OFF`) and 3-step intensity (`33%` = Low, `67%` = Medium, `100%` = High). |
+| `sensor.<name>_oil_level` | Sensor | Remaining oil level in percent (`%`). Shows `unknown` until the first telemetry frame is received. |
+
+## HomeKit Bridge
+
+Because the fan entity exposes `SET_SPEED` (3 speeds) without `preset_modes`, HomeKit Bridge exposes a single fan accessory with a speed slider in Apple Home rather than creating extra switch tiles for each preset.
+
+After updating from `v1.0.x` to `v1.1.0`, reload **HomeKit Bridge** (**Settings > Devices & services > HomeKit Bridge > ⋮ > Reload**) to remove any old preset switches from Apple Home.
+
+## Breaking Changes in `v1.1.0`
+
+- Replaced `PRESET_MODE` (`Low` / `Medium` / `High`) with `SET_SPEED` (`33%` / `67%` / `100%`) for clean HomeKit Bridge slider support.
+- Update any automations or scripts calling `fan.set_preset_mode` to use `fan.set_percentage`:
+
+```yaml
+action: fan.set_percentage
+target:
+  entity_id: fan.scentiment_diffuser
+data:
+  percentage: 67 # 33 = Low, 67 = Medium, 100 = High
+```
 
 ## Troubleshooting
 
-- **Device shows Unavailable:** Ensure the Scentiment mobile app is fully closed on your phone/tablet so it isn't holding the diffuser's single BLE connection slot, and verify your Bluetooth adapter or ESPHome Bluetooth Proxy is within range.
-- **Oil Level is Unknown on first connect:** The diffuser transmits its full telemetry frame (including oil percentage) after a state change or command. Toggle the diffuser once to populate the initial reading.
+- **Oil Level stays `unknown`:** Toggle the diffuser once so it pushes a `{"data":[...]}` telemetry frame.
+- **Device shows `unavailable`:** Make sure the Scentiment mobile app is fully closed on your phone and that the diffuser is within range of your Bluetooth adapter or ESPHome Bluetooth Proxy.
+- **Debug Logging:** Enable debug logs in `configuration.yaml` to inspect raw `0xFEF3` notifications and outbound commands:
+
+```yaml
+logger:
+  logs:
+    custom_components.scentiment: debug
+```
